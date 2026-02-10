@@ -6,10 +6,9 @@ public class ClientHandler implements Runnable {
     private PrintWriter out;
     private BufferedReader in;
     private String studentName;
+    private String currentRoom;
 
-    public ClientHandler(Socket socket) {
-        this.socket = socket;
-    }
+    public ClientHandler(Socket socket) { this.socket = socket; }
 
     @Override
     public void run() {
@@ -19,24 +18,47 @@ public class ClientHandler implements Runnable {
 
             out.println("Digite seu nome:");
             studentName = in.readLine();
-            ChatServer.broadcast(">>> " + studentName + " entrou!", this);
+
+            out.println("Digite a sala que deseja entrar (ex: Matematica, Java, Historia):");
+            currentRoom = in.readLine().toLowerCase(); // Normaliza para minúsculo
+
+            // Adiciona o aluno na sala escolhida
+            ChatServer.joinRoom(currentRoom, this);
+            ChatServer.broadcast(">>> " + studentName + " entrou na sala de " + currentRoom + "!", currentRoom, this);
 
             String message;
             while ((message = in.readLine()) != null) {
-                if (message.equalsIgnoreCase("/sair")) break;
-                ChatServer.broadcast("[" + studentName + "]: " + message, this);
+                // Comando para SAIR do sistema
+                if (message.equalsIgnoreCase("/sair")) {
+                    break;
+                }
+
+                // Comando para TROCAR de sala (Ex: /sala historia)
+                else if (message.startsWith("/sala ")) {
+                    String novaSala = message.substring(6).trim().toLowerCase();
+
+                    ChatServer.broadcast("<<< " + studentName + " mudou para a sala " + novaSala, currentRoom, this);
+
+                    String salaAntiga = currentRoom;
+                    currentRoom = novaSala;
+                    ChatServer.switchRoom(salaAntiga, currentRoom, this);
+
+                    out.println("--- Você entrou na sala: " + currentRoom + " ---");
+                    ChatServer.broadcast(">>> " + studentName + " chegou na sala!", currentRoom, this);
+                }
+
+                // Mensagem normal
+                else {
+                    ChatServer.broadcast("[" + studentName + "]: " + message, currentRoom, this);
+                }
             }
         } catch (IOException e) {
-            System.err.println("Conexão Perdida.");
+            System.err.println("Conexão perdida.");
         } finally {
-            try {
-                ChatServer.removeClient(this);
-                socket.close();
-            } catch (IOException e) { e.printStackTrace(); }
+            ChatServer.leaveRoom(currentRoom, this);
+            try { socket.close(); } catch (IOException e) { e.printStackTrace(); }
         }
     }
 
-    public void sendMessage(String message) {
-        out.println(message);
-    }
+    public void sendMessage(String message) { out.println(message); }
 }
